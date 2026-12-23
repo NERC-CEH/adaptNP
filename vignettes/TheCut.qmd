@@ -159,6 +159,79 @@ median(TheCutDataXTS$baseflow, na.rm=TRUE)
 
 ```
 
+```{r new_explore_plots}
+#| fig-width: 14
+#| fig-height: 6
+
+library(ggrepel)
+
+# --- Data prep ---
+TheCutDataXTS <- as.xts(
+  TheCutData |>
+    rename(discharge = `Flow at Binfield gauging station (m3/s)`) |>
+    tail(8000)
+)
+TheCutDataXTS$baseflow <- baseflow(TheCutDataXTS$discharge)
+
+flow_df <- data.frame(
+  time      = index(TheCutDataXTS),
+  discharge = as.numeric(TheCutDataXTS$discharge),
+  baseflow  = as.numeric(TheCutDataXTS$baseflow)
+)
+turning_df <- filter(flow_df, baseflow == discharge)   # filter() drops NAs
+
+loadings <- data.frame(
+  variable = rownames(pca$rotation),
+  PC1      = pca$rotation[, 1],
+  PC2      = pca$rotation[, 2]
+)
+
+# --- Plot A: PCA loadings ---
+p_pca <- ggplot(loadings, aes(PC1, PC2)) +
+  geom_segment(aes(x = 0, y = 0, xend = PC1, yend = PC2),
+               arrow = arrow(length = unit(0.25, "cm")), colour = "red") +
+  geom_text_repel(
+    aes(label = variable),
+    size = 5,
+    box.padding = 0.5,          # space around each label
+    point.padding = 0.3,        # space between label and arrow tip
+    min.segment.length = 0.2,   # hide very short connector lines
+    segment.colour = "grey60",
+    max.overlaps = Inf,         # never drop a label
+    seed = 42                   # same layout on every render
+  )+
+  scale_x_continuous(expand = expansion(mult = 0.15)) +   # room for labels
+  scale_y_continuous(expand = expansion(mult = 0.15)) +
+  labs(title = "Principal component analysis")+
+    theme_bw(base_size = 14) +
+  theme(axis.text        = element_text(size = 16),   # tick labels
+        axis.title       = element_text(size = 18) )  +  # axis titles
+  scale_color_manual(values = pal_jh)
+
+# --- Plot B: discharge and baseflow ---
+p_flow <- ggplot(flow_df, aes(x = time)) +
+  # geom_vline(data = turning_df, aes(xintercept = time),
+  #            colour = "grey85", linewidth = 0.2) +
+  geom_line(aes(y = discharge, colour = "Discharge")) +
+  geom_line(aes(y = baseflow, colour = "Baseflow"), linewidth = 0.8) +
+  scale_colour_manual(values = c(Discharge = pal_jh[1], Baseflow =  pal_jh[2]),
+                      breaks = c("Discharge", "Baseflow")) +
+  labs(x = "Date", y = expression("Flow (m"^3*"/s)"), colour = NULL,
+       title = "Discharge and baseflow") +
+    theme_bw(base_size = 14) +
+  theme(axis.text        = element_text(size = 16),   # tick labels
+        axis.title       = element_text(size = 24) )   # axis titles   
+
+
+# --- Combine ---
+plot_grid(p_pca, p_flow,
+          labels = c("a", "b"), label_size = 18,
+          ncol = 2, rel_widths = c(1, 1.25),
+          align = "h", axis = "tb")
+```
+
+```
+
 Samples rules:
 Driven by flow:
 1. Baseflow: every week >> sample everything
@@ -333,53 +406,60 @@ rule_state_machine <- TheCutData[mask_Wong, ]
 #| fig-alt: "Comparison of sampling methods."
 
 # plot flow, and chlrophyll and P for all 4 rules
-size = 0.75
-sm_title = theme(
-  plot.title = element_text(size = 20, face = "plain"),
+size = 0.4
+sm_title <- theme(
+  plot.title = element_text(size = 10, face = "plain"),
   plot.subtitle = ggtext::element_markdown(
-    size = 14, 
-    hjust = 0.0, 
-    vjust = -0.0, 
-    margin = margin(t = -10, b = -10),
-    face = "plain",
-    colour = "black"
+    size   = 14,
+    hjust  = 0,
+    face   = "plain",
+    colour = "black",
+    margin = margin(t = 8, b = -25, l = 8)
   )
 )
 # TOCA
 pTOCA1 = ggplot() + 
   geom_point(data=TheCutData,aes(x=`Date / time`, y=`Total chlorophyll (ug/l)`), size=size) +
-  geom_point(data=baseline, aes(x=`Date / time`, y=`Total chlorophyll (ug/l)`), color= 'red' ,size=2)+
-   theme_gov()+ ylab('') + ggtitle('1. Full dataset and baseline', subtitle = 'Total chlorophyll *a* (\u00B5g/L)') + ylim(0,80) + sm_title
+  geom_point(data=baseline, aes(x=`Date / time`, y=`Total chlorophyll (ug/l)`), color= 'red' ,size=1.0)+
+   theme_bw(base_size = 14)+ ylab('') + ggtitle('1. Full dataset and baseline') + ylim(0,80) + sm_title
 pTOCA2 = ggplot(rule_low_DO) + geom_point(aes(`Date / time`, `Total chlorophyll (ug/l)`), size=size) +
-   theme_gov()+ ylab('') + ggtitle('2. low flow, low DO', subtitle = 'Total chlorophyll (\u00B5g/L)') + ylim(0,80) + xlim(range(TheCutData$`Date / time`))+ sm_title
-pTOCA3 = ggplot(rule_above_baseflow) + geom_point(aes(`Date / time`, `Total chlorophyll (ug/l)`), size=size) +   theme_gov()+ ylab('') + ggtitle('3. Flow above baseflow', subtitle = 'Total chlorophyll (\u00B5g/L)') + ylim(0,80) + xlim(range(TheCutData$`Date / time`)) + sm_title
+   theme_bw(base_size = 14)+ ylab('') + ggtitle('2. low flow, low DO') + ylim(0,80) + xlim(range(TheCutData$`Date / time`))+ sm_title
+pTOCA3 = ggplot(rule_above_baseflow) + geom_point(aes(`Date / time`, `Total chlorophyll (ug/l)`), size=size) +   theme_bw(base_size = 14)+ ylab('') + ggtitle('3. Flow above baseflow') + ylim(0,80) + xlim(range(TheCutData$`Date / time`)) + sm_title
 pTOCA4 = ggplot(rule_state_machine) + geom_point(aes(`Date / time`, `Total chlorophyll (ug/l)`), size=size) +
-   theme_gov()+ ylab('') + ggtitle('4. modfied Wong and Kerkez', subtitle = 'Total chlorophyll (\u00B5g/L)') + ylim(0,80) + xlim(range(TheCutData$`Date / time`)) + sm_title
+   theme_bw(base_size = 14)+ ylab('') + ggtitle('4. hydrograph state') + ylim(0,80) + xlim(range(TheCutData$`Date / time`)) + sm_title
 
 # total P
 pTP1 = ggplot() + 
   geom_point(data=TheCutData,aes(x=`Date / time`, y=`Total Phosphorus (mg/l)`), size=size) +
-  geom_point(data=baseline, aes(x=`Date / time`, y=`Total Phosphorus (mg/l)`), color= 'red' ,size=2)+   theme_gov()+ ylab('') + sm_title + 
-   ggtitle('1. Full dataset and baseline', subtitle = 'Total Phosphorus (mg/l)') + 
+  geom_point(data=baseline, aes(x=`Date / time`, y=`Total Phosphorus (mg/l)`), color= 'red' ,size=1.0)+   theme_bw(base_size = 14)+ ylab('') + sm_title + 
+   ggtitle('1. Full dataset and baseline') + 
    scale_y_continuous(trans='log10', limits = c(0.2,3)) 
    
 pTP2 = ggplot(rule_low_DO) + 
    geom_point(aes(`Date / time`, `Total Phosphorus (mg/l)`), size=size) +
-   theme_gov()+ ylab('') + sm_title + 
-   ggtitle('2. low flow, low DO', subtitle = 'Total Phosphorus (mg/l)') + 
-   scale_y_continuous(trans='log10', limits = c(0.2,3)) 
+   theme_bw(base_size = 14)+ ylab('') + sm_title + 
+   ggtitle('2. low flow, low DO') +
+   scale_y_continuous(trans='log10', limits = c(0.2,3)) + 
+   xlim(range(TheCutData$`Date / time`))
 
 pTP3 = ggplot(rule_above_baseflow) + 
    geom_point(aes(`Date / time`, `Total Phosphorus (mg/l)`), size=size) +
-   theme_gov()+ ylab('') + sm_title + 
-   ggtitle('3. Flow above baseflow', subtitle = 'Total Phosphorus (mg/l)') + 
+   theme_bw(base_size = 14)+ ylab('') + sm_title + 
+   ggtitle('3. Flow above baseflow') + 
    scale_y_continuous(trans='log10', limits = c(0.2,3)) 
 
 pTP4 = ggplot(rule_state_machine) + 
    geom_point(aes(`Date / time`, `Total Phosphorus (mg/l)`), size=size) +
-   theme_gov()+ ylab('') + sm_title + 
-   ggtitle('4. modfied Wong and Kerkez', subtitle = 'Total Phosphorus (mg/l)') + 
+   theme_bw(base_size = 14)+ ylab('') + sm_title + 
+   ggtitle('4. hydrograph state') + 
    scale_y_continuous(trans='log10', limits = c(0.2,3)) 
+
+# Shared y label, rotated
+y_label_TC <- ggdraw() +
+  draw_label(expression("Total chlorophyll "* italic("a") * " (\u00B5g/L)"), angle = 90, size = 14)
+
+y_label_TP <- ggdraw() +
+  draw_label("Total Phosphorus (mg/l)", angle = 90, size = 14)
 
 # plot_grid(
 #   pTOCA1,pTOCA2,pTOCA3,pTOCA4,
@@ -388,8 +468,18 @@ pTP4 = ggplot(rule_state_machine) +
 
 # # size 1000 x 750 or 1000x 1000
 plot_grid(
-  pTOCA1,pTOCA2,pTOCA3,pTOCA4, pTP1,pTP2,pTP3,pTP4,
-  labels = letters[c(1,3,5,7,2,4,6,8)],label_x = 0.05,ncol=2, byrow = FALSE, label_size = 18
+  y_label_TC, 
+  plot_grid(pTOCA1+ labs(x = NULL),pTOCA2+ labs(x = NULL),pTOCA3+ labs(x = NULL),pTOCA4+ labs(x = NULL), 
+      labels = letters[c(1,3,5,7)], label_size = 14,ncol=1,
+      label_x = 0.05, byrow = FALSE
+      ),
+  y_label_TP, 
+  plot_grid(pTP1+ labs(x = NULL),pTP2+ labs(x = NULL),pTP3+ labs(x = NULL),pTP4+ labs(x = NULL),
+  labels = letters[c(2,4,6,8)], 
+      label_size = 14,ncol=1,
+      label_x = 0.001, byrow = FALSE),
+  ncol=4,  rel_widths = c(0.06, 1, 0.06,1)
+  
 )
 # print(pTOCA1)
 # print(pTOCA2)
@@ -417,7 +507,7 @@ combined_TP <- TheCutData |> select(`Date / time`, !!raw_col) |>
   left_join(rule_above_baseflow |> select(`Date / time`, !!raw_col) |> rename(rule_above_baseflow = !!raw_col) )|> 
   left_join(rule_state_machine |> select(`Date / time`, !!raw_col) |> rename(rule_state_machine = !!raw_col) ) 
 
-metrics_TC <- combined_TP |>
+metrics_TP <- combined_TP |>
   select(where(is.numeric), -all_of(raw_col)) |>
   pivot_longer(everything(), names_to = "series", values_to = "value") |>
   group_by(series) |>
@@ -433,7 +523,7 @@ metrics_TC <- combined_TP |>
   ) |>
   select(series, median_val, non_na_count, pct_range_change, pct_median_change)
 
-metrics_TC |> pivot_longer(series)  |> pivot_wider()
+metrics_TP |> pivot_longer(series)  |> pivot_wider()
 
 # a = diff(range(TheCutData$`Total Phosphorus (mg/l)`, na.rm = TRUE))
 
@@ -466,13 +556,13 @@ ref_median <- median(TheCutData[[raw_col]], na.rm = TRUE)
 ref_range  <- diff(range(TheCutData[[raw_col]], na.rm = TRUE))
 ref_nrows <-  sum(!is.na(TheCutData[[raw_col]]))
 
-combined_TP <- TheCutData |> select(`Date / time`, !!raw_col) |> 
+combined_TC <- TheCutData |> select(`Date / time`, !!raw_col) |> 
   left_join(baseline |> select(`Date / time`, !!raw_col) |> rename(baseline = !!raw_col) )|> 
   left_join(rule_low_DO |> select(`Date / time`, !!raw_col) |> rename(rule_low_DO = !!raw_col) )|> 
   left_join(rule_above_baseflow |> select(`Date / time`, !!raw_col) |> rename(rule_above_baseflow = !!raw_col) )|> 
   left_join(rule_state_machine |> select(`Date / time`, !!raw_col) |> rename(rule_state_machine = !!raw_col) ) 
 
-metrics_TP <- combined_TP |>
+metrics_TC <- combined_TC |>
   select(where(is.numeric), -all_of(raw_col)) |>
   pivot_longer(everything(), names_to = "series", values_to = "value") |>
   group_by(series) |>
@@ -488,7 +578,7 @@ metrics_TP <- combined_TP |>
   ) |>
   select(series, median_val, non_na_count, pct_range_change, pct_median_change)
 
-metrics_TP |> pivot_longer(series)  |> pivot_wider()
+metrics_TC |> pivot_longer(series)  |> pivot_wider()
 
 # a = diff(range(TheCutData$`Total chlorophyll (ug/l)`, na.rm = TRUE))
 
@@ -508,6 +598,460 @@ metrics_TP |> pivot_longer(series)  |> pivot_wider()
 # median(rule_above_baseflow$`Total chlorophyll (ug/l)`, na.rm = TRUE)
 # median(rule_state_machine$`Total chlorophyll (ug/l)`, na.rm = TRUE)
 ```
+
+## Load estimation and gof metrics
+```{r load_TC_orginal_can_remove}
+## 2a. reconstrcut to orginal resolution 
+interp_col <- function(y, x, rule = 1) {
+  ok <- !is.na(y) & !is.na(x)
+  if (sum(ok) < 2) return(y)                      # nothing to interpolate from
+  approx(x[ok], y[ok], xout = x, rule = rule)$y
+}
+
+
+## load estimation: look at baseline plus rule, drop values before start and end of baseline
+combined_TC_interp <- combined_TC %>%
+  mutate(across(rule_low_DO  : rule_state_machine, ~ coalesce(.x, baseline ))) |> # use baseline plus rule
+  ungroup() %>%
+  arrange(`Date / time`) %>%
+  mutate(across(-c(`Date / time`),
+                ~ interp_col(.x, as.numeric(`Date / time`), rule = 1))) # rule = 2 extends value to the start, rule = 1 skip
+
+# check if all hourly
+combined_TC %>% pull(`Date / time`) %>% sort() %>% diff() %>% as.numeric(units = "hours") %>% table()
+
+# 1 m³ is 1000 L, so a flow of Q m³/s carries C × Q × 1000 µg every second.
+# Over an hour (3600 s) that is C × Q × 3,600,000 µg, which is C × Q × 3.6 grams.
+
+combined_TC_interp <- combined_TC_interp |> 
+  drop_na() |> # drop values before start and end of baseline
+  left_join(TheCutData  |> dplyr::select(`Date / time`,`Flow at Binfield gauging station (m3/s)`)) |>  # get flow
+  rename(full_dataset = `Total chlorophyll (ug/l)`) |> 
+  mutate(across(full_dataset:rule_state_machine,                 # your µg/L columns
+                ~ .x * `Flow at Binfield gauging station (m3/s)` * 3.6,                      # grams per hour
+                .names = "{.col}_load_g"))
+
+# whole record, in kg
+combined_TC_interp %>% summarise(across(ends_with("_load_g"), ~ sum(.x, na.rm = TRUE) / 1000))
+
+# per day, in kg
+daily_load <- combined_TC_interp %>%
+  group_by(day = as.Date(`Date / time`)) %>%
+  summarise(across(ends_with("_load_g"), ~ sum(.x, na.rm = TRUE) / 1000)) 
+  
+  
+daily_load  |> 
+  pivot_longer(-day, names_to = "variable", values_to = "load_kg") %>%
+  mutate(variable = sub("_load_g$", "", variable)) |> 
+  {ggplot(daily_load, aes(day, load_kg)) +
+    geom_col(width = 1, fill = "steelblue") +
+    facet_wrap(~ variable, ncol = 1, scales = "free_y") +
+    labs(x = NULL, y = "Daily load (kg/day)") +
+    theme_bw() +
+    scale_y_log10()}
+
+gof_metrics(daily_load$full_dataset_load_g , daily_load$baseline_load_g )
+
+
+## GOF table for daily load
+daily_load  |> 
+  pivot_longer(-c(day, full_dataset_load_g), names_to = "strategy", values_to = "load") %>%
+  group_by(strategy) %>%
+  reframe(tibble::as_tibble_row(gof_metrics(sim = load, obs = full_dataset_load_g))) %>%
+  mutate(strategy = sub("_load_g$", "", strategy)) %>%
+  arrange(desc(KGE))
+## hourly data, get total load
+
+# combined_TC_interp <- 
+
+# combined_TC_load <- 
+
+```
+```{r load_TC}
+interp_col <- function(y, x, rule = 1) {
+  ok <- !is.na(y) & !is.na(x)
+  if (sum(ok) < 2) return(y)                      # nothing to interpolate from
+  approx(x[ok], y[ok], xout = x, rule = rule)$y
+}
+
+## load estimation: look at baseline plus rule, drop values before start and end of baseline
+
+flow_col   <- "Flow at Binfield gauging station (m3/s)"
+strategies <- c("baseline", "rule_low_DO", "rule_above_baseflow", "rule_state_machine", "rule_all")
+
+# 1. Shared base: same rows, same reference, same flow for both methods
+base <- combined_TC %>%
+  ungroup() %>%
+  mutate(across(rule_low_DO:rule_state_machine, ~ coalesce(.x, baseline))) %>%  # union of baseline and 1 rule
+  mutate(rule_all = coalesce(baseline, rule_above_baseflow, rule_low_DO, rule_state_machine)) %>% # union of all rules
+  left_join(TheCutData %>% select(`Date / time`, all_of(flow_col)), by = "Date / time") %>%
+  rename(full_dataset = `Total chlorophyll (ug/l)`, flow = all_of(flow_col)) %>%
+  select(`Date / time`, full_dataset, flow, all_of(strategies)) %>%    # drop other columns
+  arrange(`Date / time`) %>%
+  mutate(across(c(full_dataset, flow),                                 # gap-fill the reference and flow (linear)
+                ~ interp_col(.x, as.numeric(`Date / time`), rule = 1))) %>% # rule = 2 extends value to the start, rule = 1 skip
+  filter(between(`Date / time`,                                        # baseline window (replaces drop_na)
+                 min(`Date / time`[!is.na(baseline)]),
+                 max(`Date / time`[!is.na(baseline)])),
+         !is.na(full_dataset), !is.na(flow))
+
+# 2. Two ways of filling the strategy columns (interpolation and c-Q rating curve method)
+fill_interp <- base %>%
+  mutate(across(all_of(strategies), ~ interp_col(.x, as.numeric(`Date / time`), rule = 1)))
+
+fill_rc <- base %>%
+  mutate(across(all_of(strategies), ~ rc_col(.x, flow, `Date / time`, rule = 1)))   # drop `Date / time` if using the unweighted rc_col
+
+# 3a. Stack the two and calculate hourly loads (ug/L × m³/s × 3.6 = g/h)
+loads <- bind_rows(interp = fill_interp, rc = fill_rc, .id = "method") %>%
+  mutate(across(c(full_dataset, all_of(strategies)), ~ .x * flow * 3.6, .names = "{.col}_load_g"))
+
+# Check: full_dataset totals must be identical for the two methods
+loads %>% group_by(method) %>% summarise(across(ends_with("_load_g"), ~ sum(.x, na.rm = TRUE) / 1000))
+
+
+# 4. Metrics by method, strategy and scale
+
+gof_at_scale <- function(data, unit) {
+  data %>%
+    group_by(method, period = floor_date(`Date / time`, unit, week_start = 1)) %>%
+    summarise(
+      across(ends_with("_load_g"),
+             list(load = ~ if (all(is.na(.x))) NA_real_ else sum(.x, na.rm = TRUE) / 1000,          # kg
+                  fwmc = ~ if (all(is.na(.x))) NA_real_ else
+                           sum(.x, na.rm = TRUE) / (3600 * sum(flow[!is.na(.x)], na.rm = TRUE))),   # mg/L
+             .names = "{sub('_load_g$', '', .col)}__{.fn}"),
+      .groups = "drop") %>%
+    pivot_longer(-c(method, period), names_to = c("strategy", "basis"),
+                 names_sep = "__", values_to = "value") %>%
+    pivot_wider(names_from = strategy, values_from = value) %>%                  # full_dataset + strategies side by side
+    pivot_longer(-c(method, period, basis, full_dataset),
+                 names_to = "strategy", values_to = "sim") %>%
+    group_by(method, basis, strategy) %>%
+    reframe(tibble::as_tibble_row(gof_metrics(sim = sim, obs = full_dataset))) %>%
+    mutate(scale = unit)
+}
+
+
+multi_scale_TC <- bind_rows(lapply(c("day", "week", "month"), \(u) gof_at_scale(loads, u))) |> 
+  arrange(method, scale, basis)
+
+```
+
+Repeat for TP.
+```{r load_TP}
+
+## load estimation: look at baseline plus rule, drop values before start and end of baseline
+
+flow_col   <- "Flow at Binfield gauging station (m3/s)"
+strategies <- c("baseline", "rule_low_DO", "rule_above_baseflow", "rule_state_machine", "rule_all")
+
+# 1. Shared base: same rows, same reference, same flow for both methods
+base <- combined_TP %>%
+  ungroup() %>%
+  mutate(across(rule_low_DO:rule_state_machine, ~ coalesce(.x, baseline))) %>%  # union of baseline and 1 rule
+  mutate(rule_all = coalesce(baseline, rule_above_baseflow, rule_low_DO, rule_state_machine)) %>% # union of all rules
+  left_join(TheCutData %>% select(`Date / time`, all_of(flow_col)), by = "Date / time") %>%
+  rename(full_dataset = `Total Phosphorus (mg/l)`, flow = all_of(flow_col)) %>%
+  select(`Date / time`, full_dataset, flow, all_of(strategies)) %>%    # drop other columns
+  arrange(`Date / time`) %>%
+  mutate(across(c(full_dataset, flow),                                 # gap-fill the reference and flow (linear)
+                ~ interp_col(.x, as.numeric(`Date / time`), rule = 1))) %>% # rule = 2 extends value to the start, rule = 1 skip
+  filter(between(`Date / time`,                                        # baseline window (replaces drop_na)
+                 min(`Date / time`[!is.na(baseline)]),
+                 max(`Date / time`[!is.na(baseline)])),
+         !is.na(full_dataset), !is.na(flow))
+
+# 2. Two ways of filling the strategy columns (interpolation and c-Q rating curve method)
+fill_interp <- base %>%
+  mutate(across(all_of(strategies), ~ interp_col(.x, as.numeric(`Date / time`), rule = 1)))
+
+fill_rc <- base %>%
+  mutate(across(all_of(strategies), ~ rc_col(.x, flow, `Date / time`, rule = 1)))   # drop `Date / time` if using the unweighted rc_col
+
+# 3a. Stack the two and calculate hourly loads (mg/L × m³/s × 3600 = g/h)
+loads <- bind_rows(interp = fill_interp, rc = fill_rc, .id = "method") %>%
+  mutate(across(c(full_dataset, all_of(strategies)), ~ .x * flow * 3600, .names = "{.col}_load_g"))
+
+# Check: full_dataset totals must be identical for the two methods
+loads %>% group_by(method) %>% summarise(across(ends_with("_load_g"), ~ sum(.x, na.rm = TRUE) / 1000))
+
+
+# 4. Metrics by method, strategy and scale
+
+gof_at_scale <- function(data, unit) {
+  data %>%
+    group_by(method, period = floor_date(`Date / time`, unit, week_start = 1)) %>%
+    summarise(
+      across(ends_with("_load_g"),
+             list(load = ~ if (all(is.na(.x))) NA_real_ else sum(.x, na.rm = TRUE) / 1000,          # kg
+                  fwmc = ~ if (all(is.na(.x))) NA_real_ else
+                           sum(.x, na.rm = TRUE) / (3600 * sum(flow[!is.na(.x)], na.rm = TRUE))),   # mg/L
+             .names = "{sub('_load_g$', '', .col)}__{.fn}"),
+      .groups = "drop") %>%
+    pivot_longer(-c(method, period), names_to = c("strategy", "basis"),
+                 names_sep = "__", values_to = "value") %>%
+    pivot_wider(names_from = strategy, values_from = value) %>%                  # full_dataset + strategies side by side
+    pivot_longer(-c(method, period, basis, full_dataset),
+                 names_to = "strategy", values_to = "sim") %>%
+    group_by(method, basis, strategy) %>%
+    reframe(tibble::as_tibble_row(gof_metrics(sim = sim, obs = full_dataset))) %>%
+    mutate(scale = unit)
+}
+
+
+multi_scale_TP <- bind_rows(lapply(c("day", "week", "month"), \(u) gof_at_scale(loads, u))) |> 
+  arrange(method, scale, basis)
+
+```
+```{r load_table}
+lab <- c(
+  # raw names
+  baseline                = "baseline only",
+  rule_above_baseflow     = "baseline + above baseflow",
+  rule_low_DO             = "baseline + low DO",
+  rule_state_machine      = "baseline + hydrograph state",
+  rule_all                = "baseline + all rules",
+  # already recoded names
+  "+ flow above baseflow" = "baseline + above baseflow",
+  "+ low flow, low DO"    = "baseline + low DO",
+  "+ hydrograph state"    = "baseline + hydrograph state",
+  "+ all adaptive rules"  = "baseline + all rules"
+)
+
+tab <- multi_scale %>%
+  ungroup() %>%
+  mutate(scale = case_when(
+    n_eval == 645 ~ "day",
+    n_eval == 93  ~ "week",
+    n_eval == 22  ~ "month"
+  )) %>%
+  mutate(strategy = factor(unname(lab[as.character(strategy)]), unique(lab)),   # match by name, not position
+         scale    = factor(scale, c("day", "week", "month"), c("Daily", "Weekly", "Monthly")),
+         method   = factor(method, c("interp", "rc"), c("Linear interpolation", "Rating curve")),
+         basis    = factor(tolower(basis), c("load", "fwmc"), c("Load", "FWMC"))) %>%
+  arrange(variable, method, basis, scale, strategy) %>%
+  select(variable, method, basis, scale, strategy, n_eval,
+         RMSE, MAE, Bias, PBIAS, NSE, KGE, KGE_alpha, KGE_beta)
+
+# --- Find the best rows: lowest penalty wins ---
+penalty <- list(
+  RMSE = \(x) x,        MAE   = \(x) x,           # lower is better
+  Bias = \(x) abs(x),   PBIAS = \(x) abs(x),      # closest to 0
+  NSE  = \(x) -x,       KGE   = \(x) -x,          # higher is better
+  KGE_alpha = \(x) abs(x - 1),                    # closest to 1
+  KGE_beta  = \(x) abs(x - 1)
+)
+
+best_rows <- function(col) {
+  tab %>%
+    mutate(.row = row_number(), .pen = penalty[[col]](.data[[col]])) %>%
+    filter(.pen == min(.pen, na.rm = TRUE),
+           .by = c(variable, method, basis, scale)) %>%
+    pull(.row)
+}
+
+# --- Table ---
+tbl <- tab %>%
+  group_by(variable, method, basis) %>%
+  gt(rowname_col = "strategy") %>%
+  #fmt_number(columns = c(RMSE, MAE, Bias), n_sigfig = 2) %>%
+  fmt_number(columns = PBIAS, decimals = 1, force_sign = TRUE) %>%
+  fmt_number(columns = c(NSE, KGE, KGE_alpha, KGE_beta), decimals = 2) %>%
+  fmt_integer(columns = n_eval) %>%
+  fmt_number(columns = c(RMSE, MAE, Bias), rows = basis == "Load", n_sigfig = 2) %>%
+fmt_number(columns = c(RMSE, MAE, Bias), rows = basis == "FWMC", decimals = 3) %>%
+  cols_label(scale = "Scale", n_eval = "n",
+             PBIAS = "PBIAS (%)", KGE_alpha = "α", KGE_beta = "β") %>%
+  tab_spanner(label = "Error", columns = c(RMSE, MAE, Bias, PBIAS)) %>%
+  tab_spanner(label = "Efficiency", columns = c(NSE, KGE, KGE_alpha, KGE_beta)) %>%
+  tab_footnote("RMSE, MAE and Bias are in kg per period for Load and in mg/L for FWMC. α and β are the KGE variability and mean ratios (1 = perfect). Highlighted = best strategy at each scale within a block.") %>%
+  tab_options(table.font.size = 10, row_group.font.weight = "bold")
+
+for (m in names(penalty)) {
+  tbl <- tbl %>%
+    tab_style(
+      style = list(cell_text(weight = "bold") #, #cell_fill(color = "#E3F1E3")
+      ),
+      locations = cells_body(columns = all_of(m), rows = best_rows(m))
+    )
+}
+
+tbl
+
+```
+```{r}
+## load estimation: look at baseline plus rule, drop values before start and end of baseline
+
+flow_col   <- "Flow at Binfield gauging station (m3/s)"
+strategies <- c("baseline", "rule_low_DO", "rule_above_baseflow", "rule_state_machine", "rule_all")
+
+# 1. Shared base: same rows, same reference, same flow for both methods
+base <- combined_TP %>%
+  ungroup() %>%
+  mutate(across(rule_low_DO:rule_state_machine, ~ coalesce(.x, baseline))) %>%  # union of baseline and 1 rule
+  mutate(rule_all = coalesce(baseline, rule_above_baseflow, rule_low_DO, rule_state_machine)) %>% # union of all rules
+  left_join(TheCutData %>% select(`Date / time`, all_of(flow_col)), by = "Date / time") %>%
+  rename(full_dataset = `Total Phosphorus (mg/l)`, flow = all_of(flow_col)) %>%
+  select(`Date / time`, full_dataset, flow, all_of(strategies)) %>%    # drop other columns
+  arrange(`Date / time`) %>%
+  mutate(across(c(full_dataset, flow),                                 # gap-fill the reference and flow (linear)
+                ~ interp_col(.x, as.numeric(`Date / time`), rule = 1))) %>% # rule = 2 extends value to the start, rule = 1 skip
+  filter(between(`Date / time`,                                        # baseline window (replaces drop_na)
+                 min(`Date / time`[!is.na(baseline)]),
+                 max(`Date / time`[!is.na(baseline)])),
+         !is.na(full_dataset), !is.na(flow))
+
+# 2. Two ways of filling the strategy columns (interpolation and c-Q rating curve method)
+fill_interp <- base %>%
+  mutate(across(all_of(strategies), ~ interp_col(.x, as.numeric(`Date / time`), rule = 1)))
+
+fill_rc <- base %>%
+  mutate(across(all_of(strategies), ~ rc_col(.x, flow, `Date / time`, rule = 1)))   # drop `Date / time` if using the unweighted rc_col
+
+# 3a. Stack the two and calculate hourly loads (mg/L × m³/s × 3600 = g/h)
+loads <- bind_rows(interp = fill_interp, rc = fill_rc, .id = "method") %>%
+  mutate(across(c(full_dataset, all_of(strategies)), ~ .x * flow * 3600, .names = "{.col}_load_g"))
+
+# Check: full_dataset totals must be identical for the two methods
+loads %>% group_by(method) %>% summarise(across(ends_with("_load_g"), ~ sum(.x, na.rm = TRUE) / 1000))
+
+
+# 4. Metrics by method, strategy and scale
+
+gof_at_scale <- function(data, unit) {
+  data %>%
+    group_by(method, period = floor_date(`Date / time`, unit, week_start = 1)) %>%
+    summarise(
+      across(ends_with("_load_g"),
+             list(load = ~ if (all(is.na(.x))) NA_real_ else sum(.x, na.rm = TRUE) / 1000,          # kg
+                  fwmc = ~ if (all(is.na(.x))) NA_real_ else
+                           sum(.x, na.rm = TRUE) / (3600 * sum(flow[!is.na(.x)], na.rm = TRUE))),   # mg/L
+             .names = "{sub('_load_g$', '', .col)}__{.fn}"),
+      .groups = "drop") %>%
+    pivot_longer(-c(method, period), names_to = c("strategy", "basis"),
+                 names_sep = "__", values_to = "value") %>%
+    pivot_wider(names_from = strategy, values_from = value) %>%                  # full_dataset + strategies side by side
+    pivot_longer(-c(method, period, basis, full_dataset),
+                 names_to = "strategy", values_to = "sim") %>%
+    group_by(method, basis, strategy) %>%
+    reframe(tibble::as_tibble_row(gof_metrics(sim = sim, obs = full_dataset))) %>%
+    mutate(scale = unit)
+}
+
+
+multi_scale_TP <- bind_rows(lapply(c("day", "week", "month"), \(u) gof_at_scale(loads, u))) |> 
+  arrange(method, scale, basis)
+
+
+
+
+```
+
+
+```{r load_plots}
+multi_scale <- bind_rows(TP = multi_scale_TP, TC = multi_scale_TC, .id = "variable") %>%
+  mutate(scale = factor(scale, c("day", "week", "month"), c("Daily", "Weekly", "Monthly")),
+         basis = factor(basis, c("load", "fwmc"), c("Load", "FWMC")),
+         strategy = factor(strategy, strategies, c("baseline", "+ low flow, low DO",
+         "+ flow above baseflow", "+ hydrograph state", "+ all adaptive rules")))
+
+ref_lines <- tibble(metric = c("% bias", "NSE"),
+                    yint   = c(0, 1),
+                    lab    = c("", "") # c("unbiased", "perfect")
+                    )
+# PBIAS
+multi_scale  %>%
+  ggplot(aes(scale, PBIAS, colour = strategy, linetype = basis,
+             group = interaction(strategy, basis))) +
+  geom_line() +
+  geom_point(aes(shape = basis), size = 2) +
+  facet_grid(variable ~ method, scales = "free_y") + # each row gets its own y-axis
+    geom_hline(aes(yintercept = 0.0),
+             colour = "grey30", linewidth = 0.6, inherit.aes = FALSE) +
+  # facet_wrap(~ method) +
+  labs(x = "Aggregation scale", y = "PBIAS vs full dataset",
+       colour = "Strategy", linetype = "Basis", shape = "Basis") +
+  theme_bw(base_size = 14)+
+  scale_color_manual(values = pal_jh)
+
+# NSE
+
+multi_scale  %>%
+  ggplot(aes(scale, NSE, colour = strategy, linetype = basis,
+             group = interaction(strategy, basis))) +
+  geom_line() +
+  geom_point(aes(shape = basis), size = 2) +
+  facet_grid(variable ~ method, scales = "free_y") + # each row gets its own y-axis
+  # facet_wrap(~ method) +
+      geom_hline(aes(yintercept = 1.0),
+             colour = "grey30", linewidth = 0.6, inherit.aes = FALSE) +
+  labs(x = "Aggregation scale", y = "NSE vs full dataset",
+       colour = "Strategy", linetype = "Basis", shape = "Basis") +
+  theme_bw(base_size = 14)+
+  scale_color_manual(values = pal_jh)
+
+# PBIAS and NSE only--this one goes to paper !!!
+
+
+multi_scale %>%
+  dplyr::filter(method == "interp", basis == "Load") |>
+  dplyr::select(variable, scale, basis, strategy, PBIAS, NSE) |>
+  dplyr::rename(`% bias` = PBIAS) |>
+  pivot_longer(!c(variable, scale, basis, strategy), names_to = "metric", values_to = "VALUE") |>
+  ggplot(aes(scale, VALUE, colour = strategy, linetype = basis,
+             group = interaction(strategy, basis))) +
+  geom_hline(data = ref_lines, aes(yintercept = yint),
+             colour = "grey30", linewidth = 0.6, inherit.aes = FALSE) +
+  geom_text(data = ref_lines, aes(x = -Inf, y = yint, label = lab),
+            hjust = -0.1, vjust = -0.5, size = 3.5, colour = "grey30", inherit.aes = FALSE) +
+  geom_line() +
+  geom_blank(data = tibble(metric = "% bias", VALUE = c(-7, 7)), aes(y = VALUE), inherit.aes = FALSE)+
+  geom_point(aes(shape = basis), size = 2) +
+  facet_grid(metric ~ variable, scales = "free_y") +
+  labs(x = "Aggregation scale", y = "Metric vs full dataset",
+       colour = "Strategy", linetype = "Basis", shape = "Basis") +
+  theme_bw(base_size = 14) +
+  scale_color_manual(values = pal_jh)
+
+```
+<!-- 
+The two methods assume different things about where information on the unsampled hours comes from. Your results show that at this site, only one of those assumptions holds.
+
+Interpolation assumes TP at an unsampled hour is similar to TP at the nearest samples in time.
+The rating curve assumes TP at an unsampled hour can be predicted from flow.
+
+What the table shows
+
+Look at the FWMC rows, which isolate concentration from the shared flow:
+
+Daily FWMC	Interpolation NSE	Rating curve NSE	Rating curve alpha
+Baseline	0.667	0.067	0.46
++ above-baseflow	0.847	0.226	0.36
+All rules	0.975	0.261	0.36
+
+With the rating curve, NSE is close to zero and alpha is 0.2–0.46. The curve reproduces less than half of the real day-to-day variation in TP. Flow explains little of the variation in TP here. TP is, however, strongly persistent in time, so nearby samples predict it well. Interpolation is the better method at this site.
+
+That also explains two other patterns in the table:
+
+With the rating curve, the rules barely help. Extra samples replace only the hours they cover. Every other hour is still filled from one curve for the whole record, which the extra samples shift only slightly. With interpolation, each new sample improves the estimate for the hours either side of it. That's why "all rules" reaches an FWMC NSE of 0.975 with interpolation but only 0.26 with the rating curve.
+The rating-curve load metrics still look acceptable (NSE 0.75–0.91), but only because the shared flow drives most of the variation in load, as discussed earlier. The FWMC rows show what's actually happening. -->
+
+```{r test fitting C-Q relationship}
+
+fit_full <- lm(log(full_dataset) ~ log(flow), data = filter(base, full_dataset > 0, flow > 0))
+summary(fit_full)$r.squared   # share of the variance in log TP that log flow explains
+coef(fit_full)[2]             # slope: negative means dilution, positive means flushing
+
+ggplot(filter(base, full_dataset > 0, flow > 0), aes(flow, full_dataset)) +
+  geom_point(alpha = 0.1, size = 0.5) + geom_smooth(method = "lm") +
+  scale_x_log10() + scale_y_log10() +
+  labs(x = "Flow (m³/s)", y = "TP (mg/L)") + theme_bw()
+
+
+
+```
+
 
 ## Kolmogorov-Smirnov Tests and `ecdf`
 A test to show how good a sub-sampled dataset preseves the characteristics of the orignial one is to overlay their empirical cumulative distribution functions (ecdf). In a perfect scenario, the ecdf of the two time series would completely overlap.
@@ -533,7 +1077,7 @@ pp1 = list(
   `baseline` = baseline$`Total Phosphorus (mg/l)`,
   `low flow, low DO` = rule_low_DO$`Total Phosphorus (mg/l)`,
   `flow above baseflow` = rule_above_baseflow$`Total Phosphorus (mg/l)`,
-  `modified Wong and Kerkez` = rule_state_machine$`Total Phosphorus (mg/l)`
+  `hydrograph state` = rule_state_machine$`Total Phosphorus (mg/l)`
 ) |> 
   stack() |>  
 ggplot(aes(values, colour = ind)) +
@@ -543,9 +1087,9 @@ ggplot(aes(values, colour = ind)) +
   guides(
     colour = guide_legend(ncol = 1)
   ) + 
-  theme_gov() +
+  theme_bw(base_size = 12) +
 theme(
-  legend.text = element_text(lineheight = 0.9, size=20), # add legend space
+  legend.text = element_text(lineheight = 0.9, size=16), # add legend space
   legend.position='bottom',
         panel.spacing = unit(2, "lines"),
         text=element_text(size=20), #change font size of all text
@@ -563,14 +1107,14 @@ theme(
     "baseline" = "#0072B2",          # Okabe-Ito blue
     "low flow, low DO" = "#D55E00",
     "flow above baseflow" = "#009E73",
-    "modified Wong and Kerkez" = "#CC79A7"
+    "hydrograph state" = "#CC79A7"
   ),
   labels = c(
     "raw data" = "raw data",
     "baseline" = paste0("baseline"," (KS = ", sprintf('%.4f',ks.test(TheCutData$`Total Phosphorus (mg/l)`, baseline$`Total Phosphorus (mg/l)`)$statistic) ,")"),
     "low flow, low DO" = paste0("low flow, low DO"," (KS = ", sprintf('%.4f',ks.test(TheCutData$`Total Phosphorus (mg/l)`, rule_low_DO$`Total Phosphorus (mg/l)`)$statistic),")"),
     "flow above baseflow" = paste0("flow above baseflow"," (KS = ", sprintf('%.4f',ks.test(TheCutData$`Total Phosphorus (mg/l)`, rule_above_baseflow$`Total Phosphorus (mg/l)`)$statistic ),")"),
-    "modified Wong and Kerkez" =  paste0("modified Wong and Kerkez"," (KS = ", sprintf('%.4f',ks.test(TheCutData$`Total Phosphorus (mg/l)`, rule_state_machine$`Total Phosphorus (mg/l)`)$statistic),")")
+    "hydrograph state" =  paste0("hydrograph state"," (KS = ", sprintf('%.4f',ks.test(TheCutData$`Total Phosphorus (mg/l)`, rule_state_machine$`Total Phosphorus (mg/l)`)$statistic),")")
   )
 )
 
@@ -581,7 +1125,7 @@ pp2 = list(
   `baseline` = baseline$`Total chlorophyll (ug/l)`,
   `low flow, low DO` = rule_low_DO$`Total chlorophyll (ug/l)`,
   `flow above baseflow` = rule_above_baseflow$`Total chlorophyll (ug/l)`,
-  `modified Wong and Kerkez` = rule_state_machine$`Total chlorophyll (ug/l)`
+  `hydrograph state` = rule_state_machine$`Total chlorophyll (ug/l)`
 ) |> 
   stack() |>  
 ggplot(aes(values, colour = ind)) +
@@ -591,10 +1135,10 @@ ggplot(aes(values, colour = ind)) +
   guides(
     colour = guide_legend(ncol = 1)
   ) + 
-  theme_gov() +
+  theme_bw(base_size = 12) +
 theme(
   axis.title.x = ggtext::element_markdown(), # enable markdown in xlabel
-  legend.text = element_text(lineheight = 0.9, size=20), # add legend space
+  legend.text = element_text(lineheight = 0.9, size=16), # add legend space
   legend.position='bottom',
         panel.spacing = unit(2, "lines"),
         text=element_text(size=20), #change font size of all text
@@ -612,14 +1156,14 @@ theme(
     "baseline" = "#0072B2",          # Okabe-Ito blue
     "low flow, low DO" = "#D55E00",
     "flow above baseflow" = "#009E73",
-    "modified Wong and Kerkez" = "#CC79A7"
+    "hydrograph state" = "#CC79A7"
   ),
   labels = c(
     "raw data" = "raw data",
     "baseline" = paste0("baseline"," (KS = ", sprintf('%.4f',ks.test(TheCutData$`Total chlorophyll (ug/l)`, baseline$`Total chlorophyll (ug/l)`)$statistic) ,")"),
     "low flow, low DO" = paste0("low flow, low DO"," (KS = ", sprintf('%.4f',ks.test(TheCutData$`Total chlorophyll (ug/l)`, rule_low_DO$`Total chlorophyll (ug/l)`)$statistic),")"),
     "flow above baseflow" = paste0("flow above baseflow"," (KS = ", sprintf('%.4f',ks.test(TheCutData$`Total chlorophyll (ug/l)`, rule_above_baseflow$`Total chlorophyll (ug/l)`)$statistic ),")"),
-    "modified Wong and Kerkez" =  paste0("modified Wong and Kerkez"," (KS = ", sprintf('%.4f',ks.test(TheCutData$`Total chlorophyll (ug/l)`, rule_state_machine$`Total chlorophyll (ug/l)`)$statistic),")")
+    "hydrograph state" =  paste0("hydrograph state"," (KS = ", sprintf('%.4f',ks.test(TheCutData$`Total chlorophyll (ug/l)`, rule_state_machine$`Total chlorophyll (ug/l)`)$statistic),")")
   )
 )
 

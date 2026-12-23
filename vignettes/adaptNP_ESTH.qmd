@@ -46,6 +46,13 @@ $$ \frac{\max(x_{\text{sub}})-\min(x_{\text{sub}})}{\max(x)-\min(x)} $$
 **Percentage change of median**\
 $$ \frac{\text{median}(x)-\text{median}(x_{sub})}{\text{median}(x)} $$
 
+Other metrics to tests between the reconstructed (e.g. interpolated) subsample and the full record:
+- RMSE, 
+- MAE, 
+- bias, 
+- Nash-Sutcliffe efficiency (NSE),  
+- Kling-Gupta efficiency (KGE) 
+
 ### Loading libraries
 
 ```{r}
@@ -56,7 +63,7 @@ library(lubridate)
 library(tidyr)
 library(cowplot)
 
-#devtools::load_all() 
+devtools::load_all()  # for loading dev features, uncomment when not needed
 library(adaptNP)
 
 # source('../temp/theme_gov.R') # optional theming for plots
@@ -98,6 +105,11 @@ The `adapt-NP` R package make it very easy to do so.
 ```{r run-adaptNP}
 criteria <-"(Temp4m > 18) | (SPFD >800)"
 
+thresholds_gg <- tibble::tibble(
+  fieldname  = c("Temp4m", "SPFD"),
+  yintercept = c(18, 800)
+)
+
 # flag event (True or false)
 Esthwaite_Buoy_HiRes <- flag_event(Esthwaite_Buoy_HiRes,criteria)
 
@@ -131,13 +143,13 @@ Esthwaite_Buoy_HiRes$mask <- Reduce(`|`, lapply(intervals, function(int) Esthwai
 
 
 pp1 = Esthwaite_Buoy_HiRes |>   mutate(   
-    Rule = if_else(mask == TRUE, "rule 1 active", "rule 0 only")
+    Rule = if_else(mask == TRUE, "rule A active", "baseline only")
   ) |> 
   select(TIMESTAMP,Rule,Temp4m,SPFD) |> 
   filter(SPFD > -1.0) |> 
   tidyr::pivot_longer(-c(TIMESTAMP, Rule), names_to = "fieldname", values_to = "value") |> 
   ggplot2::ggplot() + 
-  geom_point(aes(x = TIMESTAMP, y=value, colour = factor(Rule))) + 
+  geom_point(aes(x = TIMESTAMP, y=value, colour = factor(Rule)), size = 0.3, shape = 16, stroke = 0.2) + 
   facet_wrap(~fieldname, ncol = 1, scales = "free_y", axes = "all_y",
         labeller = as_labeller(
               c(
@@ -148,24 +160,28 @@ pp1 = Esthwaite_Buoy_HiRes |>   mutate(
             ), 
              strip.position = "left"
              ) +
+  geom_hline(data = thresholds_gg, aes(yintercept = yintercept),
+           linetype = "dashed", colour = "grey30", linewidth = 0.6) +
   scale_color_manual(
     name   = "",                      # legend title
     values = c(#"raw data" = "#000000",
-               "rule 0 only" = "#1b9e77",
-               "rule 1 active" = "#d95f02")
+               "baseline only" = "#1b9e77",
+               "rule A active" = "#d95f02")
   ) + 
    # geom_text(data = anno, aes(x = xtext,  y = ytext, label = text), size=5) +
-  theme_gov() +
+  theme_jhydrol() +
+    #### rectangle shading ###
 #   geom_rect(data = periods |> mutate(start=as.Date(start), end=as.Date(end)),
 #             aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf),
 #             fill = "lightpink", alpha= 0.3)+ 
-  theme(legend.position='bottom',
+    #### theme ###
+  theme(legend.position='None',
         panel.spacing = unit(2, "lines"),
         text=element_text(size=20), #change font size of all text
         # axis.line = element_line(linewidth = 3, colour = "grey20"),
         strip.background = element_blank(),
         strip.placement = "outside",
-              # strip.text = element_text(size = 20),   # <- add this explicitly
+        strip.text = element_text(size = 16),   # <- add this explicitly
         #strip.text.y = element_blank(),
         axis.text=element_text(size=20), #change font size of axis text
         axis.title=element_text(size=20), #change font size of axis titles
@@ -173,8 +189,14 @@ pp1 = Esthwaite_Buoy_HiRes |>   mutate(
         legend.text=element_text(size=20), #change font size of legend text
         legend.title=element_text(size=20))+ #change font size of legend title  
   #ggtitle('2025 SUNA nitrate sensor field trial, Esthwaitewater, UK \n') +
-  labs(x='2025',y='')+
-  guides(colour = guide_legend(override.aes = list(size=8))) 
+  scale_x_datetime(date_labels = "%b %Y", breaks = scales::breaks_width("2 months"), expand = expansion(mult = 0.01)) +
+  labs(x='',y='') #+
+ # guides(colour = guide_legend(override.aes = list(size=8))) # add legend
+
+# Single column: 90 mm; 1.5 column: 140 mm; double column: 190 mm
+# ggsave("fig1.pdf",  p, width = 190, height = 100, units = "mm", device = cairo_pdf)
+# ggsave("fig1.tiff", p, width = 190, height = 100, units = "mm",
+#        dpi = 600, compression = "lzw")
 
 # pp1
 ```
@@ -202,10 +224,10 @@ all.equal(baseline0 |> select(-hour, -minute), baseline)
 # rule 1: every 10 or 20 minutes within periods
 
 # very fast!
-mask_rule1 <- Reduce(`|`, lapply(intervals, function(int) Esthwaite_Buoy_SUNA_Data$TIMESTAMP %within% int))
-rule1 <- Esthwaite_Buoy_SUNA_Data[mask_rule1, ]
+mask_ruleA <- Reduce(`|`, lapply(intervals, function(int) Esthwaite_Buoy_SUNA_Data$TIMESTAMP %within% int))
+ruleA <- Esthwaite_Buoy_SUNA_Data[mask_ruleA, ]
 
-mask_rule0and1 <- mask_baseline | mask_rule1
+mask_rule_BASEandA <- mask_baseline | mask_ruleA
 ```
 
 Now, we plot the results.
@@ -216,33 +238,31 @@ Now, we plot the results.
 # now plot: (1) all SUNA, (2) baseline SUNA, (3) rule 1 SUNA
 
 combined_SUNA <- Esthwaite_Buoy_SUNA_Data |> select(TIMESTAMP, SUNA_Nitrate_mgL) |> 
-  left_join(rule1 |> select(TIMESTAMP, SUNA_Nitrate_mgL) |> rename(rule1 = SUNA_Nitrate_mgL), by='TIMESTAMP') |> 
+  left_join(ruleA |> select(TIMESTAMP, SUNA_Nitrate_mgL) |> rename(ruleA = SUNA_Nitrate_mgL), by='TIMESTAMP') |> 
   left_join(baseline |> select(TIMESTAMP, SUNA_Nitrate_mgL) |> rename(baseline = SUNA_Nitrate_mgL), by='TIMESTAMP')
 
 anno <- data.frame(xtext = c('2025-07-31', '2025-07-31', '2025-07-31'), 
                    ytext = c(0.4,0.4,0.4), 
-                   Rule = c("raw data", "baseline" ,"rule 1 (adaptive sampling)" ),
+                   Rule = c("raw data", "baseline" ,"rule A" ),
                    text = c("Every 10 minutes", "Every 6 hours", "Every 10 minutes only during event")) |> 
   mutate(xtext = as.Date(xtext))
 
 pp2 <- combined_SUNA |> #select(-`baseline_and_rule1`) |> 
   rename( `raw data` = SUNA_Nitrate_mgL, 
-          `baseline` = baseline,
-          `rule 1 (adaptive sampling)` = rule1,) |> 
+          `rule A` = ruleA,) |> 
 #  filter(TIMESTAMP <'2025-08-15') |> 
   tidyr::pivot_longer(!TIMESTAMP, names_to = "Rule", values_to = "value") |> 
   ggplot2::ggplot() + 
-  geom_point(aes(x = TIMESTAMP, y=value, colour = factor(Rule))) + 
-  facet_grid(rows = vars(Rule)) +
-  # scale_fill_manual(values = c("red", "blue", "green")) +
+  geom_point(aes(x = TIMESTAMP, y=value, colour = Rule),size = 1, shape = 16, stroke = 0.2) + 
+  facet_grid(rows = vars(factor(Rule, levels = c("raw data", "baseline", "rule A")))) +
   scale_color_manual(
     name   = "",                      # legend title
     values = c("raw data" = "#000000",
                "baseline" = "#1b9e77",
-               "rule 1 (adaptive sampling)" = "#d95f02")
+               "rule A" = "#d95f02")
   ) + 
-    geom_text(data = anno, aes(x = xtext,  y = ytext, label = text), size=5) +
-  theme_gov() +
+  geom_text(data = anno, aes(x = xtext,  y = ytext, label = text), size=5) +
+  theme_jhydrol() +
 #   geom_rect(data = periods |> mutate(start=as.Date(start), end=as.Date(end)),
 #             aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf),
 #             fill = "lightpink", alpha= 0.3)+ 
@@ -259,17 +279,21 @@ pp2 <- combined_SUNA |> #select(-`baseline_and_rule1`) |>
         legend.title=element_text(size=20))+ #change font size of legend title  
   ggtitle('\n')+
   #ggtitle('2025 SUNA nitrate sensor field trial, Esthwaitewater, UK \n') +
-  labs(x='2025',y='mg/L')+ ylim(0,0.5) + 
-  guides(colour = guide_legend(override.aes = list(size=8), ncol=2)) # change legend point size
+    scale_x_datetime(date_labels = "%b %Y", breaks = scales::breaks_width("2 months"), expand = expansion(mult = 0.01)) +
+  labs(x='',y='mg/L')+ ylim(0,0.5) + 
+  guides(colour = guide_legend(override.aes = list(size=8), nrow=1)) # change legend point size
 
 # pp2
 ```
-```{r}
-# combine plots
-plot_grid(pp1,pp2, labels = "auto", label_size = 22)
+```{r ex1-all-plot}
+
+# combine plots, fixing a cowplot issue to find print device
+g <- cowplot::plot_grid(pp1, pp2, labels = "auto", label_size = 24, ncol = 1, align = "v", axis = "lr")
+g
 ```
 
 ```{r}
+
 # plot periods (hours flagged per day) as rectangles: y axis (date), x axis (hours)
 periods  |> mutate(duration = interval(start,end)%/%minutes(1))
 
@@ -571,6 +595,23 @@ plot_grid(
 # metrics
 ```{r}
 
+## remove
+# kge <- function(sim, obs, variant = c("2009", "2012")) {
+#   variant <- match.arg(variant)
+#   ok  <- complete.cases(sim, obs)
+#   sim <- sim[ok]; obs <- obs[ok]
+
+#   r     <- cor(sim, obs)
+#   beta  <- mean(sim) / mean(obs)
+#   alpha <- if (variant == "2009") sd(sim) / sd(obs)                       # variability ratio
+#            else (sd(sim) / mean(sim)) / (sd(obs) / mean(obs))             # CV ratio (gamma, KGE')
+
+#   kge <- 1 - sqrt((r - 1)^2 + (alpha - 1)^2 + (beta - 1)^2)
+#   c(KGE = kge, r = r, alpha = alpha, beta = beta, n = length(obs))
+# }
+
+# # kge(sim, obs)                    # original KGE (Gupta et al. 2009)
+# # kge(sim, obs, variant = "2012")  # modified KGE' (Kling et al. 2012); the "alpha" entry is gamma
 
 ### metrics
 combined_SUNA = combined_SUNA |> 
@@ -625,6 +666,59 @@ metrics |> pivot_longer(series)  |> pivot_wider()
 # b = median(Esthwaite_Buoy_SUNA_Data$`SUNA_Nitrate_mgL`, na.rm = TRUE)
 # (median(rule_statetag$`SUNA_Nitrate_mgL`, na.rm = TRUE) -b) /b 
 ```
+## goodness-of-fit metrics (KGE, RMSE, MAE)
+We will first time-weighted data by daily window.
+1. aggregate to weekly / daily
+2a. reconstrcut to orginal resolution 
+2b. reconstrcut to orginal resolution, then subset when the relevant rule is on. (baseline will bet same as 2a since always on, ruleA is perfect because same as original)
+
+Plot (mean) conc at 4 aggregation scale: 10 min (orignal), daily, weekly
+
+
+```{r}
+full_w <- window_mean(combined_SUNA, "TIMESTAMP", "SUNA_Nitrate_mgL", "day")
+```
+
+```{r, original_gof}
+
+## 2a. reconstrcut to orginal resolution 
+interp_col <- function(y, x, rule = 1) {
+  ok <- !is.na(y)
+  if (sum(ok) < 2) return(y)                      # nothing to interpolate from
+  approx(x[ok], y[ok], xout = x, rule = rule)$y
+}
+
+combined_SUNA_interpolate <- combined_SUNA %>%
+  ungroup() %>%
+  arrange(TIMESTAMP) %>%
+  mutate(across(c(SUNA_Nitrate_mgL, ruleA, baseline),
+                ~ interp_col(.x, as.numeric(TIMESTAMP), rule = 1))) # rule = 2 extends value to the start, rule = 1 skip
+
+
+gof_metrics(combined_SUNA_interpolate$SUNA_Nitrate_mgL , combined_SUNA_interpolate$ruleA )
+gof_metrics(combined_SUNA_interpolate$SUNA_Nitrate_mgL , combined_SUNA_interpolate$baseline )
+
+## TODO: add statetag, base+ruleA
+
+## 2a. repeat 2a but subsample at events only >> will be perfect
+
+gof_metrics(combined_SUNA_interpolate[mask_ruleA, ]$SUNA_Nitrate_mgL , combined_SUNA_interpolate[mask_ruleA, ]$ruleA )
+
+```
+
+## Median slope and trend (Sen estimator)
+We will apply this to daily aggregated data. We will skip rule A because it does not have 
+```{r}
+med <- function(v) if (all(is.na(v))) NA_real_ else median(v, na.rm = TRUE)
+daily <- aggregate(combined_SUNA[c("SUNA_Nitrate_mgL", "baseline")], by = list(day = combined_SUNA$day), FUN = med)
+ok <- complete.cases(daily$value, daily$baseline)
+trend::sens.slope(daily$SUNA_Nitrate_mgL[ok], conf.level = 0.95)      # per day
+
+
+## TODO: repeat for baselineANDruleA and state tag
+
+```
+
 ## Kolmogorov-Smirnov Tests and `ecdf`
 A test to show how good a sub-sampled dataset preseves the characteristics of the orignial one is to overlay their empirical cumulative distribution functions (ecdf). In a perfect scenario, the ecdf of the two time series would completely overlap.
 

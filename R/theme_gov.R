@@ -206,3 +206,43 @@ theme_gov <- function(
 #     complete = TRUE
 #   )
 # }
+
+
+
+library(ggplot2)
+
+theme_jhydrol <- function(base_size = 16, base_family = "") {
+  theme_bw(base_size = base_size, base_family = base_family) %+replace%
+    theme(
+      # panel
+      panel.border      = element_rect(colour = "black", fill = NA, linewidth = 0.5),
+      panel.grid.major  = element_line(colour = "grey85", linewidth = 0.3),
+      panel.grid.minor  = element_line(colour = "grey93", linewidth = 0.2),
+      panel.background  = element_rect(fill = "white"),
+
+      # axes
+      axis.text         = element_text(colour = "black", size = base_size),
+      axis.title        = element_text(colour = "black", size = base_size + 1),
+      axis.ticks        = element_line(colour = "black", linewidth = 0.4),
+      axis.ticks.length = unit(2, "pt"),
+
+      # legend
+      legend.position   = "bottom",
+      legend.title      = element_blank(),
+      legend.text       = element_text(size = base_size),
+      legend.key        = element_blank(),
+      legend.background = element_blank(),
+      legend.margin     = margin(0, 0, 0, 0),
+
+      # facets
+      strip.background  = element_rect(fill = "grey95", colour = "black", linewidth = 0.5),
+      strip.text        = element_text(size = base_size, face = "bold"),
+
+      # titles (journals usually want captions in the manuscript, not on the figure)
+      plot.title        = element_blank(),
+      plot.margin       = margin(5, 8, 5, 5)
+    )
+}
+
+# Colour-blind safe palette (Okabe-Ito)
+pal_jh <- c("#000000", "#D55E00", "#0072B2", "#009E73", "#E69F00", "#CC79A7")
